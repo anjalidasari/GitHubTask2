@@ -1,4 +1,4 @@
-﻿@model List<GitHubTask.Models.GitHub>
+﻿@model IEnumerable<GitHubTask.Models.GitHub>
 
 @foreach (var repo in Model)
 {
@@ -6,9 +6,7 @@
         <td>@repo.Name</td>
         <td>@repo.Description</td>
         <td>@repo.Stars</td>
-        <td>
-            <img src="@repo.OwnerAvatar" width="40" height="40" style="border-radius:50%" />
-            @repo.OwnerName
-        </td>
+        <td>@repo.OwnerName</td>
+        <td><img src="@repo.OwnerAvatar" width="40" /></td>
     </tr>
 }

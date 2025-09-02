@@ -1,4 +1,5 @@
-using static GitHubTask.GitHubService;
+using GitHubTask.Services;
+using static GitHubTask.IGitHubService;
 
 namespace GitHubTask
 {
@@ -7,7 +8,7 @@ namespace GitHubTask
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
-            builder.Services.AddHttpClient<GitHubService>();
+            builder.Services.AddHttpClient<IGitHubService,GitHubService>();
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();

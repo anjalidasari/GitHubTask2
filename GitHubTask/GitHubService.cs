@@ -1,51 +1,57 @@
 ﻿using GitHubTask.Models;
-using Newtonsoft.Json;
+using Microsoft.Extensions.Logging;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text.Json;
+using System.Net.Http.Json;
 
-namespace GitHubTask
+namespace GitHubTask.Services
 {
-    public class GitHubService
+    public class GitHubService : IGitHubService
     {
-
         private readonly HttpClient _http;
+        private readonly ILogger<GitHubService> _logger;
 
-        public GitHubService(HttpClient httpClient)
+        public GitHubService(HttpClient httpClient, ILogger<GitHubService> logger)
         {
             _http = httpClient;
-            _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AppName", "1.0"));
+            _logger = logger;
+
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("GitHubTaskApp/1.0");
         }
 
-        public async Task<List<GitHub>> GetReposAsync(int page, int pageSize = 10)
+        public async Task<IReadOnlyList<GitHub>> GetReposAsync(int page, int pageSize = 10, CancellationToken cancellationToken = default)
         {
             var since = DateTime.UtcNow.AddDays(-10).ToString("yyyy-MM-dd");
             var url = $"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&page={page}&per_page={pageSize}";
 
-            var response = await _http.GetAsync(url);
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync();
-
-            using var doc = JsonDocument.Parse(json);
-            var items = doc.RootElement.GetProperty("items");
-
-            var repos = new List<GitHub>();
-
-            foreach (var item in items.EnumerateArray())
+            try
             {
-                repos.Add(new GitHub
+                using var response = await _http.GetAsync(url, cancellationToken);
+
+                if (!response.IsSuccessStatusCode)
                 {
-                    Name = item.GetProperty("name").GetString(),
-                    Description = item.GetProperty("description").GetString(),
-                    Stars = item.GetProperty("stargazers_count").GetInt32(),
-                    OwnerName = item.GetProperty("owner").GetProperty("login").GetString(),
-                    OwnerAvatar = item.GetProperty("owner").GetProperty("avatar_url").GetString()
-                });
+                    _logger.LogWarning("GitHub API call failed with status {StatusCode}", response.StatusCode);
+                    return Array.Empty<GitHub>();
+                }
+
+                var json = await response.Content.ReadFromJsonAsync<GitHubResponse>(cancellationToken: cancellationToken);
+
+                return json?.Items?.Select(item => new GitHub
+                {
+                    Name = item.Name,
+                    Description = item.Description,
+                    Stars = item.StargazersCount,
+                    OwnerName = item.Owner.Login,
+                    OwnerAvatar = item.Owner.AvatarUrl
+                }).ToList() ?? new List<GitHub>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error fetching GitHub repos");
+                return Array.Empty<GitHub>();
             }
 
-            return repos;
         }
     }
 }
 
+   
